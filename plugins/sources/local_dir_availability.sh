@@ -240,42 +240,26 @@ while IFS= read -r line; do
     if (( ${year_end} - ${year_start} > 1 )); then
       .log 1 "ERROR, you are trying to get data over more than 2 consecutive"\
       " years, the LOCAL_DIR plugin doesn't know how to handle this"
+      exit 1
     fi
+    # %j is zero-padded. Read it in decimal (including 008 and 009)
+    # and format every day with three digits, independent of range length.
     declare -a FILE_ARRAY=()
-    if (( ${year_end} > ${year_start} )); then
-      # handle leap years"
-      if (( ${year_start} %4 )); then
-        temp_end_jday=366
-      else
-        temp_end_jday=365
+    for ((year = year_start; year <= year_end; year++)); do
+      first_day=1
+      if (( year == year_start )); then
+        first_day=$((10#${jday_start}))
       fi
-      declare -a jday_array_year1=$(seq ${jday_start} ${temp_end_jday})
-      declare -a jday_array_year2=$(seq 1 ${jday_end})
+      if (( year == year_end )); then
+        last_day=$((10#${jday_end}))
+      else
+        last_day=$(date -d "${year}-12-31" '+%j')
+      fi
 
-      for jday in ${jday_array_year1[@]}; do
+      for ((day = first_day; day <= last_day; day++)); do
+        printf -v jday '%03d' "${day}"
         _FILE=${FILE_PATTERN}
-        _FILE=${_FILE//"%Y"/${year_start}}
-        _FILE=${_FILE//"%j"/${jday}}
-        _FILE=${_FILE//"%n"/${net}}
-        _FILE=${_FILE//"%s"/${sta}}
-        _FILE=${_FILE//"%l"/${loc}}
-        _FILE=${_FILE//"%c"/${chan}}
-        FILE_ARRAY+=("${_FILE}")
-      done
-      for jday in ${jday_array_year2[@]}; do
-        _FILE=${FILE_PATTERN}
-        _FILE=${_FILE//"%Y"/${year_end}}
-        _FILE=${_FILE//"%j"/${jday}}
-        _FILE=${_FILE//"%n"/${net}}
-        _FILE=${_FILE//"%s"/${sta}}
-        _FILE=${_FILE//"%l"/${loc}}
-        _FILE=${_FILE//"%c"/${chan}}
-        FILE_ARRAY+=("${_FILE}")
-      done
-    else
-      for jday in $(seq ${jday_start} ${jday_end}); do
-        _FILE=${FILE_PATTERN}
-        _FILE=${_FILE//"%Y"/${year_start}}
+        _FILE=${_FILE//"%Y"/${year}}
         _FILE=${_FILE//"%j"/${jday}}
         _FILE=${_FILE//"%n"/${net}}
         _FILE=${_FILE//"%s"/${sta}}
@@ -283,7 +267,8 @@ while IFS= read -r line; do
         _FILE=${_FILE//"%c"/${chan}}
         FILE_ARRAY+=("${SOURCE_DIR}${_FILE}")
       done
-    fi
+    done
+
     for FILE in ${FILE_ARRAY[@]}; do
       if [ -f ${FILE} ];then
         MSI_FILE=$(mktemp ${WORKSPACE}/AVAILABILITY/msi_output_XXXXXXXX)
